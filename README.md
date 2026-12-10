@@ -32,7 +32,22 @@ AGENT_MAX_TURNS=5
 
 `VLLM_BASE_URL` 是模型服务的地址，变量名沿用以前的，填 DeepSeek 的地址也没问题。`.env` 已经在 `.gitignore` 里，不要把密钥提交到仓库。
 
-### 2. 可选：改用本地 vLLM
+### 2. 安装依赖并运行
+
+```bash
+uv sync
+uv run python -m agent.run_agent
+```
+
+注意：当前 [run_agent.py](/home/yzh/code/agent/src/agent/run_agent.py) 没有实现交互模式，也没有解析 `--question` 参数。它会直接运行代码里的固定问题：
+
+```python
+INITIAL_INPUT = "先计算187313+3213 = ? 如果是偶数请问今天北京的天气如何? 奇数就问今天上海的天气如何?"
+```
+
+如果要修改问题，直接改 `INITIAL_INPUT`。
+
+### [optional] 可选：改用本地 vLLM
 
 用 DeepSeek 时跳过这一步。要用本地模型，先启动 vLLM：
 
@@ -59,21 +74,6 @@ MODEL_NAME=gemma-4-E4B-it
 ```bash
 curl http://localhost:8000/v1/models
 ```
-
-### 3. 安装依赖并运行
-
-```bash
-uv sync
-uv run python -m agent.run_agent
-```
-
-注意：当前 [run_agent.py](/home/yzh/code/agent/src/agent/run_agent.py) 没有实现交互模式，也没有解析 `--question` 参数。它会直接运行代码里的固定问题：
-
-```python
-INITIAL_INPUT = "先计算187313+3213 = ? 如果是偶数请问今天北京的天气如何? 奇数就问今天上海的天气如何?"
-```
-
-如果要修改问题，直接改 `INITIAL_INPUT`。
 
 ## 当前代码结构
 
