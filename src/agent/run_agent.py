@@ -9,7 +9,9 @@ run_agent.py —— 启动 Agent
     uv run python -m agent.run_agent --question "北京今天天气怎么样？"
 
 前置条件：
-    vLLM 已启动，且开启了 --enable-auto-tool-choice：
+    在 .env 里填好 DeepSeek 的 API_KEY，默认模型是 deepseek-flash（DeepSeek V4.1 Flash）。
+
+    改用本地 vLLM 时，要先启动服务，并开启 --enable-auto-tool-choice：
     vllm serve ~/models/google/gemma-4-E4B-it \
       --chat-template-content-format openai \
       --max-model-len 65536 \

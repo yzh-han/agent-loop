@@ -3,8 +3,8 @@ config.py —— 全局配置，从 .env 文件加载
 
 用法：
     from agent.config import config
-    print(config.MODEL_NAME)       # "gemma-4-E4B-it"
-    print(config.VLLM_BASE_URL)    # "http://localhost:8000/v1"
+    print(config.MODEL_NAME)       # "deepseek-flash"（DeepSeek V4.1 Flash）
+    print(config.VLLM_BASE_URL)    # "https://api.deepseek.com"
 
 为什么用 .env 而不是写死在代码里？
     1. 换模型只需改 .env，不用改代码
@@ -31,9 +31,9 @@ def _env(key: str, default: str = "") -> str:
 class Config:
     """全局配置，所有值从 .env 读取，有默认值。"""
 
-    # ── vLLM 连接 ──
+    # ── 模型服务 ──（OpenAI 兼容接口；默认 DeepSeek，也可以指向本地 vLLM）
     VLLM_BASE_URL: str = field(
-        default_factory=lambda: _env("VLLM_BASE_URL", "http://localhost:8000/v1")
+        default_factory=lambda: _env("VLLM_BASE_URL", "https://api.deepseek.com")
     )
     VLLM_TOKENIZE_URL: str = field(
         default_factory=lambda: _env("VLLM_TOKENIZE_URL", "http://localhost:8000/tokenize")
@@ -48,7 +48,7 @@ class Config:
 
     # ── 模型 ──
     MODEL_NAME: str = field(
-        default_factory=lambda: _env("MODEL_NAME", "gemma-4-E4B-it")
+        default_factory=lambda: _env("MODEL_NAME", "deepseek-flash")
     )
 
     # ── 采样参数 ──

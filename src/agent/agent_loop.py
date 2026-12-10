@@ -71,7 +71,12 @@ response 中哪些字段拼回 msg_params, 哪些不拼:
         annotations (UI 渲染用)
         usage (计费/限流用)
         id (日志追踪用)
-        reasoning (仅当次生成可见, 不拼回)
+
+  reasoning 要看模型服务:
+    - DeepSeek: 请求带 tools 时, 官方要求把之前每一轮的 reasoning_content 原样拼回,
+      它会进入上下文. 文档说不传会返回 400 (2026-12-10 实测没有报错, 仍按文档处理).
+      见 https://api-docs.deepseek.com/guides/thinking_mode
+    - 本地 vLLM + Gemma: 仅当次生成可见, 不拼回.
 
 ════════════════════════════════════════════════════════════════════
 Gemma 4 token 层面的 role 命名:
@@ -120,8 +125,16 @@ def _log(msg, border=False):
 
 
 
-_CLIENT: OpenAI = OpenAI(base_url=VLLM_BASE_URL, api_key=API_KEY)  # 指向本地 vLLM
-_MODEL: str = MODEL_NAME  # vLLM 模型名
+_CLIENT: OpenAI = OpenAI(base_url=VLLM_BASE_URL, api_key=API_KEY)  # 默认指向 DeepSeek
+_MODEL: str = MODEL_NAME  # 默认 deepseek-flash (DeepSeek V4.1 Flash)
+
+# 两种服务打开思考模式的参数不一样
+_IS_DEEPSEEK: bool = "deepseek.com" in VLLM_BASE_URL
+_THINKING_BODY: dict = (
+  {"thinking": {"type": "enabled"}}
+  if _IS_DEEPSEEK
+  else {"chat_template_kwargs": {"enable_thinking": True}}
+)
 
 def run_agent(
   sys_param: ChatCompletionSystemMessageParam,
@@ -168,15 +181,15 @@ def run_agent(
       messages=msg_params,
       tools=tools or omit,  # 如果没 tools 就不传, tools=omit,
       max_tokens=max_tokens,
-      extra_body={
-          "chat_template_kwargs": {"enable_thinking": True}
-      },
+      extra_body=_THINKING_BODY,
    )
 
     msg: ChatCompletionMessage = response.choices[0].message
 
     # _log(response.to_json(indent=2))
-    _log(f"\n[thinking start]\n{msg.reasoning}\n[thinking end]\n")
+    # DeepSeek 放在 reasoning_content, vLLM 放在 reasoning
+    reasoning = getattr(msg, "reasoning_content", None) or getattr(msg, "reasoning", None)
+    _log(f"\n[thinking start]\n{reasoning}\n[thinking end]\n")
     _log(f"\n[finish_reason start]\n{(finish_reason := response.choices[0].finish_reason)}\n[finish_reason end]\n")
     _log(f"\n[usage start] \n{response.usage.to_json(indent=2)} \n[usage end]\n")
 
@@ -190,7 +203,6 @@ def run_agent(
       _log(f"\n[tool calling start] \n{len(msg.tool_calls)}: {msg.tool_calls} \n[tool calling end]\n")
 
       # Step A1: 把 tool_calls 转成 AssistantMessageParam, 追加到 msgs
-      # (reasoning 仅打印, 不持久化; plan tool 负责显式记录推理步骤)
       msg_tc_params = cast(
         list[ChatCompletionMessageToolCallUnionParam],
         # list[ChatCompletionMessageCustomToolCallParam | ChatCompletionMessageFunctionToolCallParam]
@@ -201,6 +213,9 @@ def run_agent(
         content=msg.content,  # 通常是 None, for tool calling
         tool_calls=msg_tc_params,
      )
+      # DeepSeek 要求带 tools 时把 reasoning_content 原样传回
+      if _IS_DEEPSEEK:
+        asst_msg_param["reasoning_content"] = reasoning or ""  # type: ignore[typeddict-unknown-key]
       msg_params += [asst_msg_param]
 
       # Step A2: 依次执行每个 tool, 把结果作为 tool message 追加

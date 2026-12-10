@@ -7,6 +7,7 @@ name = "agent"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "deepseek-tokenizer" },
     { name = "dotenv" },
     { name = "httpx" },
     { name = "openai" },
@@ -15,6 +16,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "deepseek-tokenizer", specifier = ">=0.3.0" },
     { name = "dotenv", specifier = ">=0.9.9" },
     { name = "httpx", specifier = ">=0.28.0" },
     { name = "openai", specifier = ">=2.0.0" },
@@ -58,6 +60,15 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/d8/53/6f443c9a4a8358a93a6792e2acffb9d9d5cb0a5cfd8802644b7b1c9a02e4/colorama-0.4.6.tar.gz", hash = "sha256:08695f5cb7ed6e0531a20572697297273c47b8cae5a63ffc6d6ed5c201be6e44", size = 27697, upload-time = "2022-10-25T02:36:22.414Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d1/d6/3965ed04c63042e047cb6a3e6ed1a63a35087b6a609aa3a15ed8ac56c221/colorama-0.4.6-py2.py3-none-any.whl", hash = "sha256:4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6", size = 25335, upload-time = "2022-10-25T02:36:20.889Z" },
+]
+
+[[package]]
+name = "deepseek-tokenizer"
+version = "0.3.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/29/7b/e1563c3d0208cf09c6c68cd5c5161df6f7513329148e0197e6fbdba3cade/deepseek_tokenizer-0.3.0.tar.gz", hash = "sha256:eda5e8cb98776bd72065841d4c51b6749deec1e19f4c6f1c569e6daeed3d5b56", size = 1876784, upload-time = "2026-06-28T11:15:07.186Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/63/a2/482cd79283a943740e2da16d0e2a0f6c6d00cf8587cd0b35ce17956fdc13/deepseek_tokenizer-0.3.0-py3-none-any.whl", hash = "sha256:b6617d0b92aabaebe71a7be23244b5c602a5b0c1bd2dcdc6fa0dfdaf735f9e88", size = 1918459, upload-time = "2026-06-28T11:15:05.524Z" },
 ]
 
 [[package]]

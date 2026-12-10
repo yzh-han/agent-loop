@@ -2,14 +2,14 @@
 
 这个仓库实现了一个最小可运行的 OpenAI Chat Completions 兼容 agent loop：
 
-- 使用本地 vLLM 提供的 OpenAI-compatible `/v1/chat/completions`
+- 默认调用 DeepSeek 官方 API，也可以换成本地 vLLM 等 OpenAI-compatible `/chat/completions` 服务
 - 通过 OpenAI Python SDK 调用模型
 - 支持 function tool calling
 - 自动把 Python 函数注册成 OpenAI tools JSON Schema
 - 执行工具后把 `assistant(tool_calls)` 和 `tool` 结果追加回 messages
-- 最后调用 vLLM `/tokenize` 和 `/detokenize` 打印 chat template/token mapping，方便观察模型实际看到的 prompt
+- 最后用本地 DeepSeek tokenizer 打印完整 context 和切分结果，方便观察每一轮拼了什么进去
 
-当前代码默认面向本地 vLLM 托管的 `gemma-4-E4B-it`。
+默认模型是 DeepSeek V4.1 Flash，API 里的模型名是 `deepseek-flash`。
 
 ## How To Run
 
@@ -19,27 +19,22 @@
 cp .env_example .env
 ```
 
-默认配置见 [.env_example](/home/yzh/code/agent/.env_example)：
+然后把 `API_KEY` 换成自己的 DeepSeek 密钥（在 [DeepSeek 开放平台](https://platform.deepseek.com) 创建）。其他项可以先用默认值：
 
 ```dotenv
-VLLM_BASE_URL=http://localhost:8000/v1
-VLLM_TOKENIZE_URL=http://localhost:8000/tokenize
-VLLM_DETOKENIZE_URL=http://localhost:8000/detokenize
-MODEL_NAME=gemma-4-E4B-it
+VLLM_BASE_URL=https://api.deepseek.com
+API_KEY=your-deepseek-api-key
+MODEL_NAME=deepseek-flash
 TEMPERATURE=0.7
 MAX_TOKENS=1024
 AGENT_MAX_TURNS=5
 ```
 
-[config.py](/home/yzh/code/agent/src/agent/config.py) 还会读取可选的 `API_KEY`。本地 vLLM 通常不校验 key，可以不填；如果你的服务要求鉴权，就在 `.env` 里补上：
+`VLLM_BASE_URL` 是模型服务的地址，变量名沿用以前的，填 DeepSeek 的地址也没问题。`.env` 已经在 `.gitignore` 里，不要把密钥提交到仓库。
 
-```dotenv
-API_KEY=not-needed
-```
+### 2. 可选：改用本地 vLLM
 
-### 2. 启动 vLLM (可以跳过, 已经配置好了见飞书)
-
-代码注释中使用的启动方式如下：
+用 DeepSeek 时跳过这一步。要用本地模型，先启动 vLLM：
 
 ```bash
 vllm serve ~/models/google/gemma-4-E4B-it \
@@ -49,6 +44,14 @@ vllm serve ~/models/google/gemma-4-E4B-it \
   --reasoning-parser gemma4 \
   --tool-call-parser gemma4 \
   --enable-auto-tool-choice
+```
+
+再把 `.env` 里的三项换掉：
+
+```dotenv
+VLLM_BASE_URL=http://localhost:8000/v1
+API_KEY=not-needed
+MODEL_NAME=gemma-4-E4B-it
 ```
 
 可以先确认服务可访问：
@@ -80,8 +83,8 @@ src/agent/
   agent_loop.py      # 核心 agent loop：调用模型、处理 tool_calls、执行工具、返回最终答案
   tool_registry.py   # 工具注册框架：函数签名 -> OpenAI tools JSON Schema
   tools.py           # 具体工具函数：get_weather / calculate / plan
-  config.py          # 从 .env 加载 vLLM URL、模型名、API key 等配置
-  utils.py           # 调用 /tokenize 和 /detokenize，打印 token mapping
+  config.py          # 从 .env 加载服务地址、模型名、API key 等配置
+  utils.py           # 用本地 DeepSeek tokenizer 打印 context 和 token mapping
 
 notes/
   demo_chat.py
@@ -108,22 +111,26 @@ system/user messages
        3. return 最终答案
 ```
 
-当前每次 LLM 调用会传：
+每次调用都会打开思考模式。两种服务的参数不一样，代码按 `VLLM_BASE_URL` 自动选择：
 
 ```python
-extra_body={
-    "chat_template_kwargs": {"enable_thinking": True}
-}
+# DeepSeek
+extra_body={"thinking": {"type": "enabled"}}
+
+# 本地 vLLM
+extra_body={"chat_template_kwargs": {"enable_thinking": True}}
 ```
 
-所以日志里会打印：
+**用 DeepSeek 时要注意**：请求里带了工具时，官方要求把之前每一轮的 `reasoning_content` 原样放回 assistant message，它会成为后续上下文的一部分（见 [Thinking Mode 文档](https://api-docs.deepseek.com/guides/thinking_mode)）。`agent_loop.py` 已经处理了。文档说不传会返回 400，2026-12-10 实测没有报错，但仍建议按文档来。思考模式下 `temperature` 不起作用。
 
-- `[thinking]`：模型 reasoning 字段
+日志里会打印：
+
+- `[thinking]`：模型的思考过程（DeepSeek 是 `reasoning_content`，vLLM 是 `reasoning`）
 - `[finish_reason]`：本轮结束原因
 - `[usage]`：token 使用量
 - tool calling 详情
 - 最终答案预览
-- chat template/token mapping
+- 完整 context 和 token mapping
 
 ## 当前可用工具
 
@@ -224,14 +231,9 @@ Chat Completions 中常见 message 形态：
 
 ## Token Mapping 调试
 
-最终答案生成后，[utils.py](/home/yzh/code/agent/src/agent/utils.py) 会调用：
+最终答案生成后，[utils.py](src/agent/utils.py) 会把当前的 messages 和 tools 打印成 JSON，再用本地的 DeepSeek tokenizer 切分，估算 token 数。
 
-- `POST /tokenize`
-- `POST /detokenize`
-
-目的是把当前 messages 和 tools 经 vLLM chat template 渲染后的文本打印出来，观察 Gemma 工具调用在 token 层的实际骨架，例如 turn、tool declaration、tool call、tool response 等特殊标记。
-
-这部分依赖 vLLM 暴露 `/tokenize` 和 `/detokenize` endpoint。如果你的 vLLM 服务没有开启或 URL 配置不对，模型调用可能成功，但 token mapping 打印会失败。
+DeepSeek API 不公开服务端的 chat template，所以这里看到的是我们传了什么，不是模型最终看到的 prompt 原文。实际用量以日志里的 `[usage]` 为准。
 
 ## 目前限制
 
@@ -243,6 +245,7 @@ Chat Completions 中常见 message 形态：
 
 ## 参考资料
 
+- [DeepSeek API 文档](https://api-docs.deepseek.com/)
 - [vLLM OpenAI-Compatible Server 文档](https://docs.vllm.ai/en/latest/serving/openai_compatible_server/)
 - [OpenAI Chat Completions API 文档](https://platform.openai.com/docs/api-reference/chat)
 - [OpenAI Responses API 文档](https://platform.openai.com/docs/api-reference/responses)
